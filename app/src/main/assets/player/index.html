@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>IPTV player proxy</title>
+    <title>IPTV player proxy v2.0 Pro</title>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -21,7 +21,11 @@
         .btn-reorder.active { background: #0284C7; }
 
         .channel-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .channel-list.grid-mode { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+
         .channel-item { display: flex; align-items: center; padding: 10px 10px; border-radius: 8px; margin-bottom: 4px; cursor: pointer; background: #1F2937; transition: background 0.2s; user-select: none; }
+        .channel-list.grid-mode .channel-item { flex-direction: column; text-align: center; padding: 12px 6px; margin-bottom: 0; }
+
         .channel-item:hover, .channel-item.active { background: #0284C7; }
         .channel-num { font-size: 12px; font-weight: bold; color: #9CA3AF; width: 26px; }
         .channel-name { font-size: 13.5px; font-weight: bold; flex: 1; color: white; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -36,7 +40,7 @@
         video { width: 100%; height: 100%; object-fit: contain; }
 
         /* Floating UI Buttons with Auto-Hide Fade */
-        .btn-toggle-sidebar, .btn-fullscreen, .controls-overlay {
+        .btn-toggle-sidebar, .btn-fullscreen, .btn-cast, .controls-overlay {
             opacity: 1;
             visibility: visible;
             transition: opacity 0.4s ease, visibility 0.4s ease;
@@ -44,6 +48,7 @@
 
         body.controls-hidden .btn-toggle-sidebar,
         body.controls-hidden .btn-fullscreen,
+        body.controls-hidden .btn-cast,
         body.controls-hidden .controls-overlay {
             opacity: 0;
             visibility: hidden;
@@ -51,6 +56,7 @@
         }
 
         .btn-toggle-sidebar { position: absolute; top: 16px; left: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+        .btn-cast { position: absolute; top: 16px; right: 130px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
         .btn-fullscreen { position: absolute; top: 16px; right: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
 
         .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; pointer-events: none; }
@@ -63,15 +69,16 @@
     <div class="sidebar" id="sidebar">
         <div class="sidebar-hdr">
             <div class="sidebar-title">
-                <span>📺 IPTV player proxy</span>
+                <span>📺 IPTV player proxy v2.0</span>
             </div>
             <select id="serverSelect" class="server-select" onchange="switchServer()">
                 <option value="http://192.168.178.33:8081/playlist.m3u">📺 tPlay Proxy (Порт 8081)</option>
                 <option value="http://192.168.178.33:8080/playlist.m3u">⚡ Elemental.TV (Порт 8080)</option>
             </select>
             <div class="reorder-bar">
+                <button class="btn-reorder" id="btnGridToggle" onclick="toggleGridView()">▦ Решетка</button>
                 <button class="btn-reorder" id="btnReorder" onclick="toggleReorderMode()">⇅ Пренареждане</button>
-                <button class="btn-reorder" onclick="resetOrder()">↺ Ресет Подредба</button>
+                <button class="btn-reorder" onclick="resetOrder()">↺ Ресет</button>
             </div>
         </div>
         <div class="channel-list" id="channelList">
@@ -82,6 +89,7 @@
     <!-- Main Video Surface -->
     <div class="video-container" id="videoContainer">
         <button class="btn-toggle-sidebar" id="btnSidebar" onclick="toggleSidebar(event)">☰ Меню</button>
+        <button class="btn-cast" onclick="castStream(event)">📺 Cast TV</button>
         <button class="btn-fullscreen" id="btnFull" onclick="toggleFullscreen(event)">⛶ Цял Екран</button>
 
         <video id="videoPlayer" controls autoplay></video>
@@ -94,7 +102,10 @@
         let hls = null;
         let channels = [];
         let isReorderMode = false;
+        let isGridView = false;
         let autoHideTimer = null;
+        let currentPlayingUrl = '';
+        let currentPlayingName = '';
 
         function showControls() {
             document.body.classList.remove('controls-hidden');
@@ -140,14 +151,52 @@
             }
         }
 
+        function toggleGridView() {
+            isGridView = !isGridView;
+            const btn = document.getElementById('btnGridToggle');
+            const listEl = document.getElementById('channelList');
+
+            if (isGridView) {
+                btn.classList.add('active');
+                listEl.classList.add('grid-mode');
+            } else {
+                btn.classList.remove('active');
+                listEl.classList.remove('grid-mode');
+            }
+        }
+
+        function castStream(e) {
+            if (e) e.stopPropagation();
+            if (!currentPlayingUrl) {
+                alert("Първо пуснете канал за предаване към телевизора!");
+                return;
+            }
+            if (navigator.share) {
+                navigator.share({
+                    title: currentPlayingName,
+                    url: currentPlayingUrl
+                }).catch(() => {});
+            } else {
+                alert("Предаване към Chromecast: " + currentPlayingName + "\nURL: " + currentPlayingUrl);
+            }
+        }
+
         function playStream(url, name) {
             showControls();
+            currentPlayingUrl = url;
+            currentPlayingName = name;
             document.getElementById('nowPlayingTitle').innerText = "▶ " + name;
             const video = document.getElementById('videoPlayer');
 
             if (Hls.isSupported()) {
                 if (hls) { hls.destroy(); }
-                hls = new Hls({ enableWorker: true });
+                hls = new Hls({
+                    enableWorker: true,
+                    maxBufferLength: 30,
+                    maxMaxBufferLength: 60,
+                    liveSyncDurationCount: 3,
+                    liveMaxLatencyDurationCount: 10
+                });
                 hls.loadSource(url);
                 hls.attachMedia(video);
                 hls.on(Hls.Events.MANIFEST_PARSED, function() {
@@ -180,7 +229,7 @@
             let curName = '';
 
             for (let i = 0; i < lines.length; i++) {
-                const line = lines[i].strip ? lines[i].trim() : lines[i];
+                const line = lines[i].trim();
                 if (line.startsWith('#EXTINF:')) {
                     const commaIdx = line.lastIndexOf(',');
                     curName = commaIdx !== -1 ? line.substring(commaIdx + 1) : 'Канал';
