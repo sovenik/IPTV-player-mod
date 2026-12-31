@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>IPTV player proxy v2.1</title>
+    <title>IPTV player proxy v2.2</title>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -29,7 +29,8 @@
         .channel-item:hover, .channel-item.active { background: #0284C7; }
         .channel-num { font-size: 12px; font-weight: bold; color: #9CA3AF; width: 26px; }
         .channel-name { font-size: 13.5px; font-weight: bold; flex: 1; color: white; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .catchup-badge { font-size: 11px; background: #0369A1; color: #E0F2FE; padding: 2px 6px; border-radius: 4px; margin-left: 6px; }
+        .catchup-badge { font-size: 11px; background: #0369A1; color: #E0F2FE; padding: 3px 8px; border-radius: 4px; margin-left: 6px; cursor: pointer; border: 1px solid #38BDF8; font-weight: bold; }
+        .catchup-badge:hover { background: #0284C7; }
 
         .reorder-btns { display: none; gap: 2px; margin-left: 6px; }
         .reorder-mode .reorder-btns { display: flex; }
@@ -59,6 +60,15 @@
 
         .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; pointer-events: none; }
         .play-title { font-size: 16px; font-weight: bold; color: #38BDF8; }
+
+        /* Catchup Archive Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 50; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        .modal.active { display: flex; }
+        .modal-card { width: 340px; background: #161F32; border: 1px solid #0284C7; border-radius: 12px; padding: 20px; color: white; box-shadow: 0 8px 32px rgba(0,0,0,0.8); }
+        .modal-title { font-size: 16px; font-weight: bold; color: #38BDF8; margin-bottom: 12px; text-align: center; }
+        .catchup-opt { padding: 10px; background: #1F2937; border: 1px solid #374151; border-radius: 8px; margin-bottom: 8px; cursor: pointer; text-align: center; font-weight: bold; font-size: 13px; }
+        .catchup-opt:hover { background: #0284C7; color: white; }
+        .btn-close-modal { width: 100%; margin-top: 10px; padding: 8px; background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -95,14 +105,27 @@
         </div>
     </div>
 
+    <!-- Catchup Rewind Modal -->
+    <div class="modal" id="catchupModal">
+        <div class="modal-card">
+            <div class="modal-title" id="catchupChannelTitle">🕒 ТВ Архив Назад</div>
+            <div class="catchup-opt" onclick="playCatchupOffset(1800)">🕒 Преди 30 минути</div>
+            <div class="catchup-opt" onclick="playCatchupOffset(3600)">🕒 Преди 1 час</div>
+            <div class="catchup-opt" onclick="playCatchupOffset(7200)">🕒 Преди 2 часа</div>
+            <div class="catchup-opt" onclick="playCatchupOffset(10800)">🕒 Преди 3 часа</div>
+            <div class="catchup-opt" onclick="playCatchupOffset(86400)">🕒 Вчера (Преди 24 часа)</div>
+            <div class="catchup-opt" onclick="playCatchupOffset(172800)">🕒 Завчера (Преди 48 часа)</div>
+            <button class="btn-close-modal" onclick="closeCatchupModal()">Затвори</button>
+        </div>
+    </div>
+
     <script>
         let hls = null;
         let channels = [];
         let isReorderMode = false;
         let isGridView = false;
         let autoHideTimer = null;
-        let currentPlayingUrl = '';
-        let currentPlayingName = '';
+        let selectedCatchupChannel = null;
 
         function showControls() {
             document.body.classList.remove('controls-hidden');
@@ -124,6 +147,29 @@
         document.addEventListener('touchstart', showControls);
         document.addEventListener('keydown', showControls);
         document.addEventListener('click', showControls);
+
+        function openCatchupModal(ch, e) {
+            if (e) e.stopPropagation();
+            showControls();
+            selectedCatchupChannel = ch;
+            document.getElementById('catchupChannelTitle').innerText = "🕒 ТВ Архив: " + ch.name;
+            document.getElementById('catchupModal').classList.add('active');
+        }
+
+        function closeCatchupModal() {
+            document.getElementById('catchupModal').classList.remove('active');
+        }
+
+        function playCatchupOffset(secondsAgo) {
+            closeCatchupModal();
+            if (!selectedCatchupChannel) return;
+
+            const now = Math.floor(Date.now() / 1000);
+            const pastTs = now - secondsAgo;
+            const catchupUrl = selectedCatchupChannel.url + (selectedCatchupChannel.url.includes('?') ? '&' : '?') + 'begin=' + pastTs + '&utc=' + pastTs;
+            const label = selectedCatchupChannel.name + " (Архив " + Math.round(secondsAgo/3600) + "ч назад)";
+            playStream(catchupUrl, label);
+        }
 
         function toggleSidebar(e) {
             if (e) e.stopPropagation();
@@ -164,8 +210,6 @@
 
         function playStream(url, name) {
             showControls();
-            currentPlayingUrl = url;
-            currentPlayingName = name;
             document.getElementById('nowPlayingTitle').innerText = "▶ " + name;
             const video = document.getElementById('videoPlayer');
 
@@ -309,7 +353,7 @@
                 item.innerHTML = `
                     <div class="channel-num">${idx + 1}</div>
                     <div class="channel-name">${ch.name}</div>
-                    <div class="catchup-badge">🕒 7D</div>
+                    <div class="catchup-badge" onclick="openCatchupModal(channels[${idx}], event)">🕒 7D</div>
                     <div class="reorder-btns">
                         <button class="btn-updown" onclick="moveChannel(${idx}, -1, event)">▲</button>
                         <button class="btn-updown" onclick="moveChannel(${idx}, 1, event)">▼</button>
