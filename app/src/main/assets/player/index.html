@@ -9,7 +9,7 @@
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         body { background: #0B0F19; font-family: 'Segoe UI', system-ui, sans-serif; color: #F8FAFC; overflow: hidden; height: 100vh; display: flex; }
 
-        .sidebar { width: 360px; background: #111827; border-right: 1px solid #1F2937; display: flex; flex-direction: column; z-index: 10; transition: all 0.3s ease; }
+        .sidebar { width: 360px; background: #111827; border-right: 1px solid #1F2937; display: flex; flex-direction: column; z-index: 30; transition: all 0.3s ease; }
         .sidebar.collapsed { width: 0; min-width: 0; border: none; overflow: hidden; opacity: 0; display: none; }
 
         .sidebar-hdr { padding: 14px; background: #1F2937; border-bottom: 1px solid #374151; }
@@ -35,12 +35,25 @@
         .video-container { flex: 1; position: relative; background: black; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
         video { width: 100%; height: 100%; object-fit: contain; }
 
-        /* Fullscreen Toggle Floating Button */
+        /* Floating UI Buttons with Auto-Hide Fade */
+        .btn-toggle-sidebar, .btn-fullscreen, .controls-overlay {
+            opacity: 1;
+            visibility: visible;
+            transition: opacity 0.4s ease, visibility 0.4s ease;
+        }
+
+        body.controls-hidden .btn-toggle-sidebar,
+        body.controls-hidden .btn-fullscreen,
+        body.controls-hidden .controls-overlay {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
         .btn-toggle-sidebar { position: absolute; top: 16px; left: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
         .btn-fullscreen { position: absolute; top: 16px; right: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
 
-        .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
-        .video-container:hover .controls-overlay { opacity: 1; }
+        .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; pointer-events: none; }
         .play-title { font-size: 16px; font-weight: bold; color: #38BDF8; }
     </style>
 </head>
@@ -67,9 +80,9 @@
     </div>
 
     <!-- Main Video Surface -->
-    <div class="video-container" id="videoContainer" onclick="handleVideoClick(event)">
-        <button class="btn-toggle-sidebar" onclick="toggleSidebar(event)">☰ Меню</button>
-        <button class="btn-fullscreen" onclick="toggleFullscreen(event)">⛶ Цял Екран</button>
+    <div class="video-container" id="videoContainer">
+        <button class="btn-toggle-sidebar" id="btnSidebar" onclick="toggleSidebar(event)">☰ Меню</button>
+        <button class="btn-fullscreen" id="btnFull" onclick="toggleFullscreen(event)">⛶ Цял Екран</button>
 
         <video id="videoPlayer" controls autoplay></video>
         <div class="controls-overlay">
@@ -81,15 +94,39 @@
         let hls = null;
         let channels = [];
         let isReorderMode = false;
+        let autoHideTimer = null;
+
+        function showControls() {
+            document.body.classList.remove('controls-hidden');
+            resetAutoHideTimer();
+        }
+
+        function hideControls() {
+            document.body.classList.add('controls-hidden');
+        }
+
+        function resetAutoHideTimer() {
+            if (autoHideTimer) clearTimeout(autoHideTimer);
+            autoHideTimer = setTimeout(() => {
+                hideControls();
+            }, 3500);
+        }
+
+        document.addEventListener('mousemove', showControls);
+        document.addEventListener('touchstart', showControls);
+        document.addEventListener('keydown', showControls);
+        document.addEventListener('click', showControls);
 
         function toggleSidebar(e) {
             if (e) e.stopPropagation();
+            showControls();
             const sb = document.getElementById('sidebar');
             sb.classList.toggle('collapsed');
         }
 
         function toggleFullscreen(e) {
             if (e) e.stopPropagation();
+            showControls();
             const sb = document.getElementById('sidebar');
             sb.classList.add('collapsed');
 
@@ -103,17 +140,8 @@
             }
         }
 
-        function handleVideoClick(e) {
-            // If clicking video surface directly, collapse sidebar for clean viewing
-            if (e.target.tagName === 'VIDEO' || e.target.classList.contains('video-container')) {
-                const sb = document.getElementById('sidebar');
-                if (!sb.classList.contains('collapsed')) {
-                    sb.classList.add('collapsed');
-                }
-            }
-        }
-
         function playStream(url, name) {
+            showControls();
             document.getElementById('nowPlayingTitle').innerText = "▶ " + name;
             const video = document.getElementById('videoPlayer');
 
@@ -132,6 +160,7 @@
         }
 
         async function switchServer() {
+            showControls();
             const url = document.getElementById('serverSelect').value;
             const listEl = document.getElementById('channelList');
             listEl.innerHTML = '<div style="padding:16px; text-align:center; color:#9CA3AF;">⏳ Извличане на канали...</div>';
@@ -151,7 +180,7 @@
             let curName = '';
 
             for (let i = 0; i < lines.length; i++) {
-                const line = lines[i].trim();
+                const line = lines[i].strip ? lines[i].trim() : lines[i];
                 if (line.startsWith('#EXTINF:')) {
                     const commaIdx = line.lastIndexOf(',');
                     curName = commaIdx !== -1 ? line.substring(commaIdx + 1) : 'Канал';
@@ -160,7 +189,6 @@
                 }
             }
 
-            // Restore custom channel order from localStorage
             applySavedOrder();
             renderChannels();
         }
@@ -182,7 +210,6 @@
                         }
                     });
 
-                    // Append remaining
                     channelMap.forEach(ch => reordered.push(ch));
                     channels = reordered;
                 } catch (e) {}
@@ -204,6 +231,7 @@
         }
 
         function toggleReorderMode() {
+            showControls();
             isReorderMode = !isReorderMode;
             const btn = document.getElementById('btnReorder');
             const listEl = document.getElementById('channelList');
@@ -219,6 +247,7 @@
 
         function moveChannel(idx, delta, e) {
             if (e) e.stopPropagation();
+            showControls();
             const targetIdx = idx + delta;
             if (targetIdx < 0 || targetIdx >= channels.length) return;
 
@@ -262,6 +291,7 @@
         }
 
         switchServer();
+        showControls();
     </script>
 </body>
 </html>
