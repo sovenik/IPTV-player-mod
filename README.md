@@ -1,4 +1,4 @@
-# 📺 НАШИЯТ IPTV ПЛЕЪР (Native Android App)
+# 📺 НАШИЯТ IPTV ПЛЕЪР (IPTV_Player_Manager.apk)
 
 Нашият собствен, 100% безплатен и бърз IPTV Player за Android Smart TV, TV Box, Fire TV Stick, телефони и таблети!
 
@@ -10,7 +10,7 @@
 
 ## 📦 Свали НАШИЯ IPTV ПЛЕЪР (.apk):
 - 📥 **[Свали IPTV_Player_Manager.apk](release/IPTV_Player_Manager.apk)** *(Последна официална версия)*
-- 📺 **Downloader Quick Code за Телевизор**: `is.gd/SONf7T`
+- 📺 **Downloader Quick Code за Телевизор**: `is.gd/QvKdFN`
 
 ---
 © 2026 НАШИЯТ IPTV ПЛЕЪР. All rights reserved.
