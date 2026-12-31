@@ -1,0 +1,5 @@
+*.apk
+!release/*.apk
+.idea/
+.gradle/
+build/
