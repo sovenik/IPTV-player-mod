@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>IPTV player proxy v2.2</title>
+    <title>IPTV player proxy v3.0 Pro</title>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -61,14 +61,20 @@
         .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; pointer-events: none; }
         .play-title { font-size: 16px; font-weight: bold; color: #38BDF8; }
 
-        /* Catchup Archive Modal */
-        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.8); z-index: 50; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        /* Catchup EPG Shows Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); z-index: 50; align-items: center; justify-content: center; backdrop-filter: blur(6px); }
         .modal.active { display: flex; }
-        .modal-card { width: 340px; background: #161F32; border: 1px solid #0284C7; border-radius: 12px; padding: 20px; color: white; box-shadow: 0 8px 32px rgba(0,0,0,0.8); }
+        .modal-card { width: 440px; max-height: 80vh; background: #161F32; border: 1px solid #0284C7; border-radius: 14px; padding: 20px; color: white; box-shadow: 0 12px 40px rgba(0,0,0,0.9); display: flex; flex-direction: column; }
         .modal-title { font-size: 16px; font-weight: bold; color: #38BDF8; margin-bottom: 12px; text-align: center; }
-        .catchup-opt { padding: 10px; background: #1F2937; border: 1px solid #374151; border-radius: 8px; margin-bottom: 8px; cursor: pointer; text-align: center; font-weight: bold; font-size: 13px; }
-        .catchup-opt:hover { background: #0284C7; color: white; }
-        .btn-close-modal { width: 100%; margin-top: 10px; padding: 8px; background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
+
+        .epg-show-list { flex: 1; overflow-y: auto; max-height: 60vh; padding-right: 4px; }
+        .epg-show-item { padding: 12px; background: #1F2937; border: 1px solid #374151; border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: background 0.2s; }
+        .epg-show-item:hover { background: #0284C7; }
+        .epg-show-time { font-size: 12px; font-weight: bold; color: #38BDF8; }
+        .epg-show-name { font-size: 14px; font-weight: bold; color: white; margin-top: 2px; }
+        .epg-show-desc { font-size: 11.5px; color: #9CA3AF; margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+        .btn-close-modal { width: 100%; margin-top: 12px; padding: 10px; background: #EF4444; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -105,16 +111,13 @@
         </div>
     </div>
 
-    <!-- Catchup Rewind Modal -->
+    <!-- Catchup EPG TV Shows Modal -->
     <div class="modal" id="catchupModal">
         <div class="modal-card">
-            <div class="modal-title" id="catchupChannelTitle">🕒 ТВ Архив Назад</div>
-            <div class="catchup-opt" onclick="playCatchupOffset(1800)">🕒 Преди 30 минути</div>
-            <div class="catchup-opt" onclick="playCatchupOffset(3600)">🕒 Преди 1 час</div>
-            <div class="catchup-opt" onclick="playCatchupOffset(7200)">🕒 Преди 2 часа</div>
-            <div class="catchup-opt" onclick="playCatchupOffset(10800)">🕒 Преди 3 часа</div>
-            <div class="catchup-opt" onclick="playCatchupOffset(86400)">🕒 Вчера (Преди 24 часа)</div>
-            <div class="catchup-opt" onclick="playCatchupOffset(172800)">🕒 Завчера (Преди 48 часа)</div>
+            <div class="modal-title" id="catchupChannelTitle">🕒 ТВ Предавания от Архива</div>
+            <div class="epg-show-list" id="epgShowList">
+                <div style="padding:20px; text-align:center; color:#9CA3AF;">⏳ Извличане на ТВ програмата...</div>
+            </div>
             <button class="btn-close-modal" onclick="closeCatchupModal()">Затвори</button>
         </div>
     </div>
@@ -122,6 +125,7 @@
     <script>
         let hls = null;
         let channels = [];
+        let epgData = {};
         let isReorderMode = false;
         let isGridView = false;
         let autoHideTimer = null;
@@ -148,27 +152,134 @@
         document.addEventListener('keydown', showControls);
         document.addEventListener('click', showControls);
 
+        async function fetchEpgXml() {
+            const serverUrl = document.getElementById('serverSelect').value;
+            const epgUrl = serverUrl.replace('/playlist.m3u', '/epg.xml');
+            try {
+                const resp = await fetch(epgUrl);
+                const text = await resp.text();
+                parseEpgXml(text);
+            } catch (e) {}
+        }
+
+        function parseEpgXml(xmlText) {
+            epgData = {};
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+            const progs = xmlDoc.getElementsByTagName("programme");
+
+            for (let i = 0; i < progs.length; i++) {
+                const p = progs[i];
+                const chId = p.getAttribute("channel");
+                const startStr = p.getAttribute("start");
+                const stopStr = p.getAttribute("stop");
+
+                const titleEl = p.getElementsByTagName("title")[0];
+                const descEl = p.getElementsByTagName("desc")[0];
+
+                const title = titleEl ? titleEl.textContent : "ТВ Предаване";
+                const desc = descEl ? descEl.textContent : "";
+
+                if (chId && startStr && stopStr) {
+                    const startEpoch = parseXmltvTime(startStr);
+                    const stopEpoch = parseXmltvTime(stopStr);
+
+                    if (!epgData[chId]) epgData[chId] = [];
+                    epgData[chId].push({
+                        title: title,
+                        desc: desc,
+                        start: startEpoch,
+                        stop: stopEpoch,
+                        startFmt: formatTime(startEpoch),
+                        stopFmt: formatTime(stopEpoch)
+                    });
+                }
+            }
+        }
+
+        function parseXmltvTime(ts) {
+            if (!ts || ts.length < 14) return 0;
+            const y = parseInt(ts.substring(0, 4));
+            const m = parseInt(ts.substring(4, 6)) - 1;
+            const d = parseInt(ts.substring(6, 8));
+            const h = parseInt(ts.substring(8, 10));
+            const min = parseInt(ts.substring(10, 12));
+            const sec = parseInt(ts.substring(12, 14));
+            return Math.floor(Date.UTC(y, m, d, h, min, sec) / 1000);
+        }
+
+        function formatTime(epoch) {
+            const date = new Date(epoch * 1000);
+            const hours = String(date.getHours()).padStart(2, '0');
+            const mins = String(date.getMinutes()).padStart(2, '0');
+            return `${hours}:${mins}`;
+        }
+
+        function formatDateLabel(epoch) {
+            const date = new Date(epoch * 1000);
+            const days = ['Неделя', 'Понеделник', 'Вторник', 'Сряда', 'Четвъртък', 'Петък', 'Събота'];
+            return `${days[date.getDay()]} (${date.getDate()}.${date.getMonth()+1})`;
+        }
+
         function openCatchupModal(ch, e) {
             if (e) e.stopPropagation();
             showControls();
             selectedCatchupChannel = ch;
-            document.getElementById('catchupChannelTitle').innerText = "🕒 ТВ Архив: " + ch.name;
+            document.getElementById('catchupChannelTitle').innerText = "🕒 ТВ Предавания от Архива: " + ch.name;
+            const listEl = document.getElementById('epgShowList');
+            listEl.innerHTML = '';
+
+            const now = Math.floor(Date.now() / 1000);
+            const progs = (epgData[ch.name] || epgData[ch.id] || []).filter(p => p.start <= now && p.start >= (now - 7 * 86400));
+
+            if (progs.length > 0) {
+                progs.sort((a, b) => b.start - a.start);
+                progs.forEach(p => {
+                    const item = document.createElement('div');
+                    item.className = 'epg-show-item';
+                    item.onclick = () => {
+                        closeCatchupModal();
+                        const catchupUrl = ch.url + (ch.url.includes('?') ? '&' : '?') + 'begin=' + p.start + '&utc=' + p.start;
+                        playStream(catchupUrl, ch.name + " - " + p.title);
+                    };
+
+                    item.innerHTML = `
+                        <div class="epg-show-time">🕒 ${formatDateLabel(p.start)} | ${p.startFmt} - ${p.stopFmt}</div>
+                        <div class="epg-show-name">${p.title}</div>
+                        ${p.desc ? `<div class="epg-show-desc">${p.desc}</div>` : ''}
+                    `;
+                    listEl.appendChild(item);
+                });
+            } else {
+                // Fallback time slots if EPG XML has no specific show data for channel
+                const offsets = [
+                    { name: "🕒 Преди 30 минути", sec: 1800 },
+                    { name: "🕒 Преди 1 час", sec: 3600 },
+                    { name: "🕒 Преди 2 часа", sec: 7200 },
+                    { name: "🕒 Преди 3 часа", sec: 10800 },
+                    { name: "🕒 Вчера (Преди 24 часа)", sec: 86400 },
+                    { name: "🕒 Завчера (Преди 48 часа)", sec: 172800 }
+                ];
+
+                offsets.forEach(off => {
+                    const item = document.createElement('div');
+                    item.className = 'epg-show-item';
+                    item.onclick = () => {
+                        closeCatchupModal();
+                        const pastTs = now - off.sec;
+                        const catchupUrl = ch.url + (ch.url.includes('?') ? '&' : '?') + 'begin=' + pastTs + '&utc=' + pastTs;
+                        playStream(catchupUrl, ch.name + " (" + off.name + ")");
+                    };
+                    item.innerHTML = `<div class="epg-show-name">${off.name}</div>`;
+                    listEl.appendChild(item);
+                });
+            }
+
             document.getElementById('catchupModal').classList.add('active');
         }
 
         function closeCatchupModal() {
             document.getElementById('catchupModal').classList.remove('active');
-        }
-
-        function playCatchupOffset(secondsAgo) {
-            closeCatchupModal();
-            if (!selectedCatchupChannel) return;
-
-            const now = Math.floor(Date.now() / 1000);
-            const pastTs = now - secondsAgo;
-            const catchupUrl = selectedCatchupChannel.url + (selectedCatchupChannel.url.includes('?') ? '&' : '?') + 'begin=' + pastTs + '&utc=' + pastTs;
-            const label = selectedCatchupChannel.name + " (Архив " + Math.round(secondsAgo/3600) + "ч назад)";
-            playStream(catchupUrl, label);
         }
 
         function toggleSidebar(e) {
@@ -246,6 +357,7 @@
                 const resp = await fetch(url);
                 const text = await resp.text();
                 parseM3u(text);
+                fetchEpgXml();
             } catch (e) {
                 listEl.innerHTML = '<div style="padding:16px; text-align:center; color:#EF4444;">❌ Грешка при зареждане. Уверете се, че сървърът е пуснат в Home Assistant.</div>';
             }
