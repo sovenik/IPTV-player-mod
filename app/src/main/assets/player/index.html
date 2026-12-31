@@ -3,48 +3,74 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>НАШИЯТ IPTV ПЛЕЪР</title>
+    <title>IPTV player proxy</title>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         body { background: #0B0F19; font-family: 'Segoe UI', system-ui, sans-serif; color: #F8FAFC; overflow: hidden; height: 100vh; display: flex; }
 
-        .sidebar { width: 340px; background: #111827; border-right: 1px solid #1F2937; display: flex; flex-direction: column; z-index: 10; }
-        .sidebar-hdr { padding: 16px; background: #1F2937; border-bottom: 1px solid #374151; }
-        .sidebar-title { font-size: 16px; font-weight: bold; color: #38BDF8; }
+        .sidebar { width: 360px; background: #111827; border-right: 1px solid #1F2937; display: flex; flex-direction: column; z-index: 10; transition: all 0.3s ease; }
+        .sidebar.collapsed { width: 0; min-width: 0; border: none; overflow: hidden; opacity: 0; display: none; }
+
+        .sidebar-hdr { padding: 14px; background: #1F2937; border-bottom: 1px solid #374151; }
+        .sidebar-title { font-size: 16px; font-weight: bold; color: #38BDF8; display: flex; align-items: center; justify-content: space-between; }
         .server-select { width: 100%; padding: 8px 12px; margin-top: 8px; background: #111827; border: 1px solid #374151; color: white; border-radius: 6px; font-size: 13px; font-weight: bold; }
 
-        .channel-list { flex: 1; overflow-y: auto; padding: 8px; }
-        .channel-item { display: flex; align-items: center; padding: 10px 12px; border-radius: 8px; margin-bottom: 4px; cursor: pointer; background: #1F2937; transition: background 0.2s; }
-        .channel-item:hover, .channel-item.active { background: #0284C7; }
-        .channel-num { font-size: 12px; font-weight: bold; color: #9CA3AF; width: 28px; }
-        .channel-name { font-size: 14px; font-weight: bold; flex: 1; color: white; }
-        .catchup-badge { font-size: 11px; background: #0369A1; color: #E0F2FE; padding: 2px 6px; border-radius: 4px; }
+        .reorder-bar { display: flex; gap: 6px; margin-top: 8px; }
+        .btn-reorder { flex: 1; padding: 6px; background: #374151; color: white; border: none; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; }
+        .btn-reorder.active { background: #0284C7; }
 
-        .video-container { flex: 1; position: relative; background: black; display: flex; align-items: center; justify-content: center; }
+        .channel-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .channel-item { display: flex; align-items: center; padding: 10px 10px; border-radius: 8px; margin-bottom: 4px; cursor: pointer; background: #1F2937; transition: background 0.2s; user-select: none; }
+        .channel-item:hover, .channel-item.active { background: #0284C7; }
+        .channel-num { font-size: 12px; font-weight: bold; color: #9CA3AF; width: 26px; }
+        .channel-name { font-size: 13.5px; font-weight: bold; flex: 1; color: white; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .catchup-badge { font-size: 11px; background: #0369A1; color: #E0F2FE; padding: 2px 6px; border-radius: 4px; margin-left: 6px; }
+
+        .reorder-btns { display: none; gap: 2px; margin-left: 6px; }
+        .reorder-mode .reorder-btns { display: flex; }
+        .btn-updown { background: #111827; color: #38BDF8; border: 1px solid #374151; padding: 2px 6px; border-radius: 3px; font-size: 11px; cursor: pointer; }
+
+        /* Video Surface */
+        .video-container { flex: 1; position: relative; background: black; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
         video { width: 100%; height: 100%; object-fit: contain; }
 
-        .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; opacity: 0; transition: opacity 0.3s; }
+        /* Fullscreen Toggle Floating Button */
+        .btn-toggle-sidebar { position: absolute; top: 16px; left: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+        .btn-fullscreen { position: absolute; top: 16px; right: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+
+        .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
         .video-container:hover .controls-overlay { opacity: 1; }
         .play-title { font-size: 16px; font-weight: bold; color: #38BDF8; }
     </style>
 </head>
 <body>
 
-    <div class="sidebar">
+    <!-- Left Channel List Sidebar -->
+    <div class="sidebar" id="sidebar">
         <div class="sidebar-hdr">
-            <div class="sidebar-title">📺 IPTV player proxy</div>
+            <div class="sidebar-title">
+                <span>📺 IPTV player proxy</span>
+            </div>
             <select id="serverSelect" class="server-select" onchange="switchServer()">
                 <option value="http://192.168.178.33:8081/playlist.m3u">📺 tPlay Proxy (Порт 8081)</option>
                 <option value="http://192.168.178.33:8080/playlist.m3u">⚡ Elemental.TV (Порт 8080)</option>
             </select>
+            <div class="reorder-bar">
+                <button class="btn-reorder" id="btnReorder" onclick="toggleReorderMode()">⇅ Пренареждане</button>
+                <button class="btn-reorder" onclick="resetOrder()">↺ Ресет Подредба</button>
+            </div>
         </div>
         <div class="channel-list" id="channelList">
             <div style="padding:16px; text-align:center; color:#9CA3AF;">Зареждане на каналите...</div>
         </div>
     </div>
 
-    <div class="video-container">
+    <!-- Main Video Surface -->
+    <div class="video-container" id="videoContainer" onclick="handleVideoClick(event)">
+        <button class="btn-toggle-sidebar" onclick="toggleSidebar(event)">☰ Меню</button>
+        <button class="btn-fullscreen" onclick="toggleFullscreen(event)">⛶ Цял Екран</button>
+
         <video id="videoPlayer" controls autoplay></video>
         <div class="controls-overlay">
             <div class="play-title" id="nowPlayingTitle">Изберете канал...</div>
@@ -54,6 +80,38 @@
     <script>
         let hls = null;
         let channels = [];
+        let isReorderMode = false;
+
+        function toggleSidebar(e) {
+            if (e) e.stopPropagation();
+            const sb = document.getElementById('sidebar');
+            sb.classList.toggle('collapsed');
+        }
+
+        function toggleFullscreen(e) {
+            if (e) e.stopPropagation();
+            const sb = document.getElementById('sidebar');
+            sb.classList.add('collapsed');
+
+            const container = document.getElementById('videoContainer');
+            if (!document.fullscreenElement) {
+                if (container.requestFullscreen) { container.requestFullscreen(); }
+                else if (container.webkitRequestFullscreen) { container.webkitRequestFullscreen(); }
+            } else {
+                if (document.exitFullscreen) { document.exitFullscreen(); }
+                else if (document.webkitExitFullscreen) { document.webkitExitFullscreen(); }
+            }
+        }
+
+        function handleVideoClick(e) {
+            // If clicking video surface directly, collapse sidebar for clean viewing
+            if (e.target.tagName === 'VIDEO' || e.target.classList.contains('video-container')) {
+                const sb = document.getElementById('sidebar');
+                if (!sb.classList.contains('collapsed')) {
+                    sb.classList.add('collapsed');
+                }
+            }
+        }
 
         function playStream(url, name) {
             document.getElementById('nowPlayingTitle').innerText = "▶ " + name;
@@ -102,6 +160,73 @@
                 }
             }
 
+            // Restore custom channel order from localStorage
+            applySavedOrder();
+            renderChannels();
+        }
+
+        function applySavedOrder() {
+            const serverUrl = document.getElementById('serverSelect').value;
+            const savedKey = 'custom_order_' + btoa(serverUrl);
+            const savedOrderJson = localStorage.getItem(savedKey);
+            if (savedOrderJson) {
+                try {
+                    const savedOrderNames = JSON.parse(savedOrderJson);
+                    const channelMap = new Map(channels.map(c => [c.name, c]));
+                    const reordered = [];
+
+                    savedOrderNames.forEach(name => {
+                        if (channelMap.has(name)) {
+                            reordered.push(channelMap.get(name));
+                            channelMap.delete(name);
+                        }
+                    });
+
+                    // Append remaining
+                    channelMap.forEach(ch => reordered.push(ch));
+                    channels = reordered;
+                } catch (e) {}
+            }
+        }
+
+        function saveOrder() {
+            const serverUrl = document.getElementById('serverSelect').value;
+            const savedKey = 'custom_order_' + btoa(serverUrl);
+            const orderNames = channels.map(c => c.name);
+            localStorage.setItem(savedKey, JSON.stringify(orderNames));
+        }
+
+        function resetOrder() {
+            const serverUrl = document.getElementById('serverSelect').value;
+            const savedKey = 'custom_order_' + btoa(serverUrl);
+            localStorage.removeItem(savedKey);
+            switchServer();
+        }
+
+        function toggleReorderMode() {
+            isReorderMode = !isReorderMode;
+            const btn = document.getElementById('btnReorder');
+            const listEl = document.getElementById('channelList');
+
+            if (isReorderMode) {
+                btn.classList.add('active');
+                listEl.classList.add('reorder-mode');
+            } else {
+                btn.classList.remove('active');
+                listEl.classList.remove('reorder-mode');
+            }
+        }
+
+        function moveChannel(idx, delta, e) {
+            if (e) e.stopPropagation();
+            const targetIdx = idx + delta;
+            if (targetIdx < 0 || targetIdx >= channels.length) return;
+
+            const temp = channels[idx];
+            channels[idx] = channels[targetIdx];
+            channels[targetIdx] = temp;
+
+            saveOrder();
             renderChannels();
         }
 
@@ -113,6 +238,7 @@
                 const item = document.createElement('div');
                 item.className = 'channel-item';
                 item.onclick = () => {
+                    if (isReorderMode) return;
                     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
                     item.classList.add('active');
                     playStream(ch.url, ch.name);
@@ -122,11 +248,15 @@
                     <div class="channel-num">${idx + 1}</div>
                     <div class="channel-name">${ch.name}</div>
                     <div class="catchup-badge">🕒 7D</div>
+                    <div class="reorder-btns">
+                        <button class="btn-updown" onclick="moveChannel(${idx}, -1, event)">▲</button>
+                        <button class="btn-updown" onclick="moveChannel(${idx}, 1, event)">▼</button>
+                    </div>
                 `;
                 listEl.appendChild(item);
             });
 
-            if (channels.length > 0) {
+            if (channels.length > 0 && !document.getElementById('videoPlayer').src) {
                 playStream(channels[0].url, channels[0].name);
             }
         }
