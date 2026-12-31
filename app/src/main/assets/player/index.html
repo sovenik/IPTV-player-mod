@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>IPTV player proxy v2.0 Pro</title>
+    <title>IPTV player proxy v2.1</title>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -40,7 +40,7 @@
         video { width: 100%; height: 100%; object-fit: contain; }
 
         /* Floating UI Buttons with Auto-Hide Fade */
-        .btn-toggle-sidebar, .btn-fullscreen, .btn-cast, .controls-overlay {
+        .btn-toggle-sidebar, .btn-fullscreen, .controls-overlay {
             opacity: 1;
             visibility: visible;
             transition: opacity 0.4s ease, visibility 0.4s ease;
@@ -48,7 +48,6 @@
 
         body.controls-hidden .btn-toggle-sidebar,
         body.controls-hidden .btn-fullscreen,
-        body.controls-hidden .btn-cast,
         body.controls-hidden .controls-overlay {
             opacity: 0;
             visibility: hidden;
@@ -56,7 +55,6 @@
         }
 
         .btn-toggle-sidebar { position: absolute; top: 16px; left: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
-        .btn-cast { position: absolute; top: 16px; right: 130px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
         .btn-fullscreen { position: absolute; top: 16px; right: 16px; z-index: 20; background: rgba(15, 23, 42, 0.85); color: #38BDF8; border: 1px solid #0284C7; padding: 8px 14px; border-radius: 20px; font-size: 13px; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
 
         .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; pointer-events: none; }
@@ -69,7 +67,7 @@
     <div class="sidebar" id="sidebar">
         <div class="sidebar-hdr">
             <div class="sidebar-title">
-                <span>📺 IPTV player proxy v2.0</span>
+                <span>📺 IPTV player proxy</span>
             </div>
             <select id="serverSelect" class="server-select" onchange="switchServer()">
                 <option value="http://192.168.178.33:8081/playlist.m3u">📺 tPlay Proxy (Порт 8081)</option>
@@ -89,7 +87,6 @@
     <!-- Main Video Surface -->
     <div class="video-container" id="videoContainer">
         <button class="btn-toggle-sidebar" id="btnSidebar" onclick="toggleSidebar(event)">☰ Меню</button>
-        <button class="btn-cast" onclick="castStream(event)">📺 Cast TV</button>
         <button class="btn-fullscreen" id="btnFull" onclick="toggleFullscreen(event)">⛶ Цял Екран</button>
 
         <video id="videoPlayer" controls autoplay></video>
@@ -165,22 +162,6 @@
             }
         }
 
-        function castStream(e) {
-            if (e) e.stopPropagation();
-            if (!currentPlayingUrl) {
-                alert("Първо пуснете канал за предаване към телевизора!");
-                return;
-            }
-            if (navigator.share) {
-                navigator.share({
-                    title: currentPlayingName,
-                    url: currentPlayingUrl
-                }).catch(() => {});
-            } else {
-                alert("Предаване към Chromecast: " + currentPlayingName + "\nURL: " + currentPlayingUrl);
-            }
-        }
-
         function playStream(url, name) {
             showControls();
             currentPlayingUrl = url;
@@ -192,10 +173,13 @@
                 if (hls) { hls.destroy(); }
                 hls = new Hls({
                     enableWorker: true,
-                    maxBufferLength: 30,
-                    maxMaxBufferLength: 60,
-                    liveSyncDurationCount: 3,
-                    liveMaxLatencyDurationCount: 10
+                    lowLatencyMode: true,
+                    backBufferLength: 10,
+                    maxBufferLength: 10,
+                    maxMaxBufferLength: 20,
+                    maxBufferSize: 60 * 1024 * 1024,
+                    liveSyncDurationCount: 2,
+                    liveMaxLatencyDurationCount: 5
                 });
                 hls.loadSource(url);
                 hls.attachMedia(video);
