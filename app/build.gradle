@@ -25,7 +25,7 @@ android {
     androidComponents {
         onVariants(selector().all()) { variant ->
             variant.outputs.forEach { output ->
-                output.outputFileName.set("IPTV_Player_Manager.apk")
+                output.outputFileName.set("IPTV_Player_Mod.apk")
             }
         }
     }
