@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>НАШИЯТ IPTV ПЛЕЪР</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body { background: #0B0F19; font-family: 'Segoe UI', system-ui, sans-serif; color: #F8FAFC; overflow: hidden; height: 100vh; display: flex; }
+
+        .sidebar { width: 340px; background: #111827; border-right: 1px solid #1F2937; display: flex; flex-direction: column; z-index: 10; }
+        .sidebar-hdr { padding: 16px; background: #1F2937; border-bottom: 1px solid #374151; }
+        .sidebar-title { font-size: 16px; font-weight: bold; color: #38BDF8; }
+        .server-select { width: 100%; padding: 8px 12px; margin-top: 8px; background: #111827; border: 1px solid #374151; color: white; border-radius: 6px; font-size: 13px; font-weight: bold; }
+
+        .channel-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .channel-item { display: flex; align-items: center; padding: 10px 12px; border-radius: 8px; margin-bottom: 4px; cursor: pointer; background: #1F2937; transition: background 0.2s; }
+        .channel-item:hover, .channel-item.active { background: #0284C7; }
+        .channel-num { font-size: 12px; font-weight: bold; color: #9CA3AF; width: 28px; }
+        .channel-name { font-size: 14px; font-weight: bold; flex: 1; color: white; }
+        .catchup-badge { font-size: 11px; background: #0369A1; color: #E0F2FE; padding: 2px 6px; border-radius: 4px; }
+
+        .video-container { flex: 1; position: relative; background: black; display: flex; align-items: center; justify-content: center; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+
+        .controls-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); display: flex; align-items: center; justify-content: space-between; color: white; opacity: 0; transition: opacity 0.3s; }
+        .video-container:hover .controls-overlay { opacity: 1; }
+        .play-title { font-size: 16px; font-weight: bold; color: #38BDF8; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-hdr">
+            <div class="sidebar-title">📺 НАШИЯТ IPTV ПЛЕЪР</div>
+            <select id="serverSelect" class="server-select" onchange="switchServer()">
+                <option value="http://192.168.178.33:8081/playlist.m3u">📺 tPlay Proxy (Порт 8081)</option>
+                <option value="http://192.168.178.33:8080/playlist.m3u">⚡ Elemental.TV (Порт 8080)</option>
+            </select>
+        </div>
+        <div class="channel-list" id="channelList">
+            <div style="padding:16px; text-align:center; color:#9CA3AF;">Зареждане на каналите...</div>
+        </div>
+    </div>
+
+    <div class="video-container">
+        <video id="videoPlayer" controls autoplay></video>
+        <div class="controls-overlay">
+            <div class="play-title" id="nowPlayingTitle">Изберете канал...</div>
+        </div>
+    </div>
+
+    <script>
+        let hls = null;
+        let channels = [];
+
+        function playStream(url, name) {
+            document.getElementById('nowPlayingTitle').innerText = "▶ " + name;
+            const video = document.getElementById('videoPlayer');
+
+            if (Hls.isSupported()) {
+                if (hls) { hls.destroy(); }
+                hls = new Hls({ enableWorker: true });
+                hls.loadSource(url);
+                hls.attachMedia(video);
+                hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                    video.play().catch(e => console.log(e));
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.src = url;
+                video.play();
+            }
+        }
+
+        async function switchServer() {
+            const url = document.getElementById('serverSelect').value;
+            const listEl = document.getElementById('channelList');
+            listEl.innerHTML = '<div style="padding:16px; text-align:center; color:#9CA3AF;">⏳ Извличане на канали...</div>';
+
+            try {
+                const resp = await fetch(url);
+                const text = await resp.text();
+                parseM3u(text);
+            } catch (e) {
+                listEl.innerHTML = '<div style="padding:16px; text-align:center; color:#EF4444;">❌ Грешка при зареждане. Уверете се, че сървърът е пуснат в Home Assistant.</div>';
+            }
+        }
+
+        function parseM3u(m3uText) {
+            const lines = m3uText.split('\n');
+            channels = [];
+            let curName = '';
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line.startsWith('#EXTINF:')) {
+                    const commaIdx = line.lastIndexOf(',');
+                    curName = commaIdx !== -1 ? line.substring(commaIdx + 1) : 'Канал';
+                } else if (line && !line.startsWith('#')) {
+                    channels.push({ name: curName, url: line });
+                }
+            }
+
+            renderChannels();
+        }
+
+        function renderChannels() {
+            const listEl = document.getElementById('channelList');
+            listEl.innerHTML = '';
+
+            channels.forEach((ch, idx) => {
+                const item = document.createElement('div');
+                item.className = 'channel-item';
+                item.onclick = () => {
+                    document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+                    item.classList.add('active');
+                    playStream(ch.url, ch.name);
+                };
+
+                item.innerHTML = `
+                    <div class="channel-num">${idx + 1}</div>
+                    <div class="channel-name">${ch.name}</div>
+                    <div class="catchup-badge">🕒 7D</div>
+                `;
+                listEl.appendChild(item);
+            });
+
+            if (channels.length > 0) {
+                playStream(channels[0].url, channels[0].name);
+            }
+        }
+
+        switchServer();
+    </script>
+</body>
+</html>

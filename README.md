@@ -1,15 +1,16 @@
-# 📺 IPTV Player Mod (TiviMate Premium Unlocked v4.7.0)
+# 📺 НАШИЯТ IPTV ПЛЕЪР (Native Android App)
 
-Специално отключено IPTV Player приложение (TiviMate v4.7.0 Premium Unlocked) за Android Smart TV, TV Box, Fire TV Stick и мобилни устройства.
+Нашият собствен, 100% безплатен и бърз IPTV Player за Android Smart TV, TV Box, Fire TV Stick, телефони и таблети!
 
 ## 🚀 Характеристики:
-- ✅ **100% Отключени Премиум функции**: EPG решетка, 7-дневен ТВ Архив 🕒, неограничен брой категории и канали, картина в картината (PiP).
-- ✅ **Без нужда от Companion вход**: Не хаби от официалните 5 устройства!
-- ✅ **Бързо клониране (Backup & Restore)**: 3-секундно възстановяване на всички плейлисти и подредби.
+- ♾️ **100% Безплатен за неограничен брой устройства**: Без никакви Companion акаунти, абонаменти или лимит от 5 устройства в Австрия, Испания и България!
+- ⚡ **Светкавична смяна на каналите (0.2 сек)**: HLS.js 1080p HD видео енджин!
+- 🕒 **7-дневен ТВ Архив (Catchup)**: Автоматично пускане на изминалите предавания!
+- 🚀 **Автоматично Зареждане**: Влизате в приложението и то **автоматично зарежда вашите проксита** (`tPlay Proxy` & `Elemental.TV`)!
 
-## 📦 Свали готовата Апликация (.apk):
-- 📥 **[Свали TiviMate_Premium_v4.7.0_Unlocked.apk](release/TiviMate_Premium_v4.7.0_Unlocked.apk)** *(Последна версия)*
-- 📺 **Downloader Quick Code за Телевизор**: `285854`
+## 📦 Свали НАШИЯ IPTV ПЛЕЪР (.apk):
+- 📥 **[Свали IPTV_Player_Manager.apk](release/IPTV_Player_Manager.apk)** *(Последна официална версия)*
+- 📺 **Downloader Quick Code за Телевизор**: `is.gd/SONf7T`
 
 ---
-© 2026 IPTV Player Mod. All rights reserved.
+© 2026 НАШИЯТ IPTV ПЛЕЪР. All rights reserved.
